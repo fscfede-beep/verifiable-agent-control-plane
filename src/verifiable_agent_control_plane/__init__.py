@@ -26,7 +26,11 @@ from .canonical import (
     save_state,
     load_state,
 )
-from .ledger import (\n    ContinuityEvent,\n    ContinuityLedger,\n)\nfrom .security import (
+from .ledger import (
+    ContinuityEvent,
+    ContinuityLedger,
+)
+from .security import (
     ActionGrant,
     ApprovalAnchor,
     ApprovalEvidence,
