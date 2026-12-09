@@ -45,6 +45,8 @@ class ContinuityEvent:
         project: str = DEFAULT_PROJECT,
     ) -> "ContinuityEvent":
         state.validate()
+        if type(state.revision) is not int:
+            raise CanonicalProblemError("continuity event revision must be an integer")
         if not isinstance(action, str) or not action:
             raise CanonicalProblemError("continuity event action must be non-empty")
         if state.brand != BRAND:
@@ -75,7 +77,7 @@ class ContinuityEvent:
             return False
         if not self.problem_id or not self.state_digest or not self.action:
             return False
-        if self.revision < 0:
+        if type(self.revision) is not int or self.revision < 0:
             return False
         if self.brand_record_id != _record_id(
             project=self.project,
@@ -85,9 +87,8 @@ class ContinuityEvent:
             return False
         if not self.state_digest.startswith("sha256:") or len(self.state_digest) != 71:
             return False
-        try:
-            int(self.state_digest.split(":", 1)[1], 16)
-        except (IndexError, ValueError):
+        digest_hex = self.state_digest.split(":", 1)[1]
+        if any(char not in "0123456789abcdef" for char in digest_hex):
             return False
         base = {
             "brand": self.brand,
@@ -204,17 +205,31 @@ class ContinuityLedger:
                 )
             if type(item["revision"]) is not int:
                 raise CanonicalProblemError("invalid continuity event fields")
+            string_fields = (
+                "brand",
+                "brand_record_id",
+                "project",
+                "problem_id",
+                "state_digest",
+                "action",
+                "event_hash",
+            )
+            if any(type(item[key]) is not str for key in string_fields):
+                raise CanonicalProblemError("invalid continuity event fields")
+            previous = item.get("previous_event_hash")
+            if previous is not None and type(previous) is not str:
+                raise CanonicalProblemError("invalid continuity event fields")
             try:
                 event = ContinuityEvent(
-                    brand=str(item["brand"]),
-                    brand_record_id=str(item["brand_record_id"]),
-                    project=str(item["project"]),
-                    problem_id=str(item["problem_id"]),
+                    brand=item["brand"],
+                    brand_record_id=item["brand_record_id"],
+                    project=item["project"],
+                    problem_id=item["problem_id"],
                     revision=item["revision"],
-                    state_digest=str(item["state_digest"]),
-                    action=str(item["action"]),
-                    previous_event_hash=item.get("previous_event_hash"),
-                    event_hash=str(item["event_hash"]),
+                    state_digest=item["state_digest"],
+                    action=item["action"],
+                    previous_event_hash=previous,
+                    event_hash=item["event_hash"],
                 )
             except (TypeError, ValueError) as exc:
                 raise CanonicalProblemError("invalid continuity event fields") from exc

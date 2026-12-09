@@ -48,6 +48,21 @@ class ContinuityLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(CanonicalProblemError, "event hash mismatch"):
             bad.verify()
 
+    def test_broken_chain_link_with_valid_hash_is_rejected(self) -> None:
+        first = ContinuityEvent.build(
+            state=self.state0,
+            action="discover",
+            previous_event_hash=None,
+        )
+        second = ContinuityEvent.build(
+            state=self.state1,
+            action="collect",
+            previous_event_hash="0" * 64,
+        )
+        bad = ContinuityLedger((first, second))
+        with self.assertRaisesRegex(CanonicalProblemError, "chain mismatch"):
+            bad.verify()
+
     def test_mixed_projects_fail_closed(self) -> None:
         ledger = ContinuityLedger().append(self.state0, "discover", project="alpha")
         event = ContinuityEvent.build(
