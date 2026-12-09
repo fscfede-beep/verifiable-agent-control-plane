@@ -6,6 +6,7 @@ import hashlib
 import json
 import platform
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,33 @@ def run(*cmd: str) -> tuple[str, int]:
 
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
+
+
+def normalized_platform() -> str:
+    system = platform.system()
+    if not platform.machine():
+        raise SystemExit("FAIL-CLOSED: processor architecture could not be established")
+    machine = platform.machine()
+    if system == "Linux":
+        libc_name, libc_version = platform.libc_ver()
+        if not libc_name or not libc_version:
+            raise SystemExit("FAIL-CLOSED: libc runtime baseline could not be established")
+        return f"Linux-{machine}-{libc_name}-{libc_version}"
+    if system == "Darwin":
+        release = platform.mac_ver()[0]
+        if not release:
+            raise SystemExit("FAIL-CLOSED: macOS release could not be established")
+        return f"Darwin-{machine}-{release}"
+    if system == "Windows":
+        v = sys.getwindowsversion()
+        product = {1: "workstation", 2: "domain-controller", 3: "server"}.get(v.product_type, f"product-{v.product_type}")
+        pv = v.platform_version
+        if isinstance(pv, tuple):
+            pv = ".".join(str(part) for part in pv)
+        if not pv:
+            raise SystemExit("FAIL-CLOSED: Windows OS version could not be established")
+        return f"Windows-{machine}-{product}-{pv}"
+    return f"{system}-{machine}-{platform.release() or 'unknown'}"
 
 
 def collect_test_result() -> tuple[str, str, int]:
@@ -71,7 +99,7 @@ def main() -> int:
         "commit": commit,
         "python": platform.python_version(),
         "runtime_version": platform.python_version(),
-        "platform": platform.platform(),
+        "platform": normalized_platform(),
         "twin_spec_digest": sha(ROOT / "twin/environment-bridge.yaml"),
         "tool_policy_digest": sha(ROOT / "twin/integration-registry.yaml"),
         "twin_bridge_sha256": sha(ROOT / "twin/ENVIRONMENT_BRIDGE.md"),
