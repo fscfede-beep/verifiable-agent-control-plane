@@ -21,6 +21,12 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
 
+def normalized_platform() -> str:
+    libc_name, libc_version = platform.libc_ver()
+    libc = f"{libc_name}-{libc_version}" if libc_name and libc_version else "unknown"
+    return f"{platform.system()}-{platform.machine()}-{libc}"
+
+
 def collect_test_result() -> tuple[str, str, int]:
     output, code = run("python", "-m", "unittest", "discover", "-s", "tests", "-v")
     return ("PASS" if code == 0 else "FAIL", output, code)
@@ -71,7 +77,7 @@ def main() -> int:
         "commit": commit,
         "python": platform.python_version(),
         "runtime_version": platform.python_version(),
-        "platform": platform.platform(),
+        "platform": normalized_platform(),
         "twin_spec_digest": sha(ROOT / "twin/environment-bridge.yaml"),
         "tool_policy_digest": sha(ROOT / "twin/integration-registry.yaml"),
         "twin_bridge_sha256": sha(ROOT / "twin/ENVIRONMENT_BRIDGE.md"),
