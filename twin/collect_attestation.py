@@ -22,9 +22,19 @@ def sha(path: Path) -> str:
 
 
 def normalized_platform() -> str:
-    libc_name, libc_version = platform.libc_ver()
-    libc = f"{libc_name}-{libc_version}" if libc_name and libc_version else "unknown"
-    return f"{platform.system()}-{platform.machine()}-{libc}"
+    system = platform.system()
+    machine = platform.machine() or "unknown"
+    if system == "Linux":
+        libc_name, libc_version = platform.libc_ver()
+        if not libc_name or not libc_version:
+            raise SystemExit("FAIL-CLOSED: libc runtime baseline could not be established")
+        return f"Linux-{machine}-{libc_name}-{libc_version}"
+    if system == "Darwin":
+        release = platform.mac_ver()[0]
+        if not release:
+            raise SystemExit("FAIL-CLOSED: macOS release could not be established")
+        return f"Darwin-{machine}-{release}"
+    return f"{system}-{machine}-{platform.release() or 'unknown'}"
 
 
 def collect_test_result() -> tuple[str, str, int]:
