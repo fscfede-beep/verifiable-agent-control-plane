@@ -26,6 +26,10 @@ from .canonical import (
     save_state,
     load_state,
 )
+from .ledger import (
+    ContinuityEvent,
+    ContinuityLedger,
+)
 from .security import (
     ActionGrant,
     ApprovalAnchor,
@@ -53,6 +57,8 @@ __all__ = [
     "ContextArtifact",
     "Evidence",
     "ControlPlaneError",
+    "ContinuityEvent",
+    "ContinuityLedger",
     "Decision",
     "Delegation",
     "EffectResult",
