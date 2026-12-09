@@ -202,13 +202,15 @@ class ContinuityLedger:
                 raise CanonicalProblemError(
                     "continuity event missing required fields: " + ", ".join(missing)
                 )
+            if type(item["revision"]) is not int:
+                raise CanonicalProblemError("invalid continuity event fields")
             try:
                 event = ContinuityEvent(
                     brand=str(item["brand"]),
                     brand_record_id=str(item["brand_record_id"]),
                     project=str(item["project"]),
                     problem_id=str(item["problem_id"]),
-                    revision=int(item["revision"]),
+                    revision=item["revision"],
                     state_digest=str(item["state_digest"]),
                     action=str(item["action"]),
                     previous_event_hash=item.get("previous_event_hash"),

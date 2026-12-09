@@ -1,3 +1,4 @@
+import hashlib
 import json
 import unittest
 from dataclasses import replace
@@ -147,15 +148,43 @@ class ContinuityLedgerTests(unittest.TestCase):
                 previous_event_hash=None,
             )
 
+    def _rehash(self, event: ContinuityEvent) -> ContinuityEvent:
+        base = {
+            "brand": event.brand,
+            "brand_record_id": event.brand_record_id,
+            "project": event.project,
+            "problem_id": event.problem_id,
+            "revision": event.revision,
+            "state_digest": event.state_digest,
+            "action": event.action,
+            "previous_event_hash": event.previous_event_hash,
+        }
+        digest = hashlib.sha256(
+            json.dumps(base, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        return replace(event, event_hash=digest)
+
+    def test_non_integer_revision_is_rejected(self) -> None:
+        ledger = ContinuityLedger().append(self.state0, "discover")
+        payload = json.loads(ledger.to_json())
+        payload["events"][0]["revision"] = 0.5
+        with self.assertRaises(CanonicalProblemError):
+            ContinuityLedger.from_json(json.dumps(payload))
+        payload["events"][0]["revision"] = True
+        with self.assertRaises(CanonicalProblemError):
+            ContinuityLedger.from_json(json.dumps(payload))
+
     def test_record_id_identity_mismatch_is_rejected(self) -> None:
         event = ContinuityEvent.build(
             state=self.state0,
             action="discover",
             previous_event_hash=None,
         )
-        forged = replace(
-            event,
-            brand_record_id=f"{BRAND_NAMESPACE}/other-project/ledger-problem/0",
+        forged = self._rehash(
+            replace(
+                event,
+                brand_record_id=f"{BRAND_NAMESPACE}/other-project/ledger-problem/0",
+            )
         )
         self.assertFalse(forged.verify())
 
@@ -165,9 +194,11 @@ class ContinuityLedgerTests(unittest.TestCase):
             action="discover",
             previous_event_hash=None,
         )
-        forged = replace(
-            event,
-            brand_record_id=f"{BRAND_NAMESPACE}/verifiable-agent-control-plane/other-problem/0",
+        forged = self._rehash(
+            replace(
+                event,
+                brand_record_id=f"{BRAND_NAMESPACE}/verifiable-agent-control-plane/other-problem/0",
+            )
         )
         self.assertFalse(forged.verify())
 
