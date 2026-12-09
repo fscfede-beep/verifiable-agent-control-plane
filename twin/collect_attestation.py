@@ -24,7 +24,9 @@ def sha(path: Path) -> str:
 
 def normalized_platform() -> str:
     system = platform.system()
-    machine = platform.machine() or "unknown"
+    if not platform.machine():
+        raise SystemExit("FAIL-CLOSED: processor architecture could not be established")
+    machine = platform.machine()
     if system == "Linux":
         libc_name, libc_version = platform.libc_ver()
         if not libc_name or not libc_version:
@@ -37,7 +39,13 @@ def normalized_platform() -> str:
         return f"Darwin-{machine}-{release}"
     if system == "Windows":
         v = sys.getwindowsversion()
-        return f"Windows-{machine}-{v.major}.{v.minor}.{v.build}"
+        product = {1: "workstation", 2: "domain-controller", 3: "server"}.get(v.product_type, f"product-{v.product_type}")
+        pv = v.platform_version
+        if isinstance(pv, tuple):
+            pv = ".".join(str(part) for part in pv)
+        if not pv:
+            raise SystemExit("FAIL-CLOSED: Windows OS version could not be established")
+        return f"Windows-{machine}-{product}-{pv}"
     return f"{system}-{machine}-{platform.release() or 'unknown'}"
 
 
