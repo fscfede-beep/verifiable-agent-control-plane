@@ -6,6 +6,7 @@ import hashlib
 import json
 import platform
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +35,9 @@ def normalized_platform() -> str:
         if not release:
             raise SystemExit("FAIL-CLOSED: macOS release could not be established")
         return f"Darwin-{machine}-{release}"
+    if system == "Windows":
+        v = sys.getwindowsversion()
+        return f"Windows-{machine}-{v.major}.{v.minor}.{v.build}"
     return f"{system}-{machine}-{platform.release() or 'unknown'}"
 
 
