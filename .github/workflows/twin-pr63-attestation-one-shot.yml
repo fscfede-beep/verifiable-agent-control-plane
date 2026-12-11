@@ -81,7 +81,6 @@ jobs:
       actions: read
       id-token: write
       attestations: write
-      artifact-metadata: write
     steps:
       # No checkout, pip or repository-sourced scripts in this privileged job.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -99,8 +98,26 @@ jobs:
           SIDE: A
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = '4d223adeb440fb97704a3643b473cb1092d7f13a'
+          target='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python - "$target" <<'PY_POLICY'
+          import hashlib,json,os,pathlib,subprocess,sys
+          repo=os.environ['GITHUB_REPOSITORY'];target=sys.argv[1]
+          files={
+              'twin_spec_digest':'twin/environment-bridge.yaml',
+              'tool_policy_digest':'twin/integration-registry.yaml',
+              'twin_bridge_sha256':'twin/ENVIRONMENT_BRIDGE.md',
+              'ag_file_sha256':'AGENTS.md',
+              'integration_registry_sha256':'twin/integration-registry.yaml',
+              'memory_policy_sha256':'twin/MEMORY_POLICY.md',
+          }
+          expected={}
+          for key,rel in files.items():
+              raw=subprocess.check_output(['gh','api','-H','Accept: application/vnd.github.raw+json',f'repos/{repo}/contents/{rel}?ref={target}'])
+              expected[key]=hashlib.sha256(raw).hexdigest()
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'expected-policy-digests.json').write_text(json.dumps(expected),encoding='utf-8')
+          PY_POLICY
           python - <<'PY_EVIDENCE'
           import hashlib,json,os,pathlib,re,sys
           repo=os.environ['GITHUB_REPOSITORY'];side=os.environ['SIDE']
@@ -129,6 +146,7 @@ jobs:
           require(matched[0]['runner_id']!=matched[1]['runner_id'],'DUPLICATE_RUNNER_ID')
           docs={s:read(root/('candidate-'+s)/('attestation-'+s+'.json')) for s in 'AB'}
           digests=('twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256')
+          expected_digests=read(root/'expected-policy-digests.json')
           for s,obj in docs.items():
               require(isinstance(obj,dict) and obj.get('schema')=='rumbo-twin-attestation/v4','INVALID_SCHEMA')
               require(obj.get('repository')==repo and obj.get('commit')==sha and obj.get('branch')=='test/twin-strict-contract-review-20261029','WRONG_REPO_COMMIT_BRANCH')
@@ -139,6 +157,7 @@ jobs:
               require(isinstance(obj.get('platform'),str) and obj['platform'].startswith('Linux-'),'PLATFORM_INVALID')
               for key in digests:
                   require(isinstance(obj.get(key),str) and re.fullmatch('[0-9a-f]{64}',obj[key]),'DIGEST_MISSING_'+key)
+                  require(obj[key]==expected_digests[key],'PINNED_POLICY_DIGEST_MISMATCH_'+key)
           for key in ('schema','repository','commit','python','runtime_version','platform','tests','tests_command','working_tree_clean',*digests):
               require(docs['A'][key]==docs['B'][key],'CROSS_HOST_STRICT_MISMATCH_'+key)
           expected_fields={'schema','environment_role','environment_id','repository','branch','commit','python','runtime_version','platform','twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256','working_tree_clean','tests_command','tests'}
@@ -200,7 +219,6 @@ jobs:
       actions: read
       id-token: write
       attestations: write
-      artifact-metadata: write
     steps:
       # No checkout, pip or repository-sourced scripts in this privileged job.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -218,8 +236,26 @@ jobs:
           SIDE: B
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = '4d223adeb440fb97704a3643b473cb1092d7f13a'
+          target='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python - "$target" <<'PY_POLICY'
+          import hashlib,json,os,pathlib,subprocess,sys
+          repo=os.environ['GITHUB_REPOSITORY'];target=sys.argv[1]
+          files={
+              'twin_spec_digest':'twin/environment-bridge.yaml',
+              'tool_policy_digest':'twin/integration-registry.yaml',
+              'twin_bridge_sha256':'twin/ENVIRONMENT_BRIDGE.md',
+              'ag_file_sha256':'AGENTS.md',
+              'integration_registry_sha256':'twin/integration-registry.yaml',
+              'memory_policy_sha256':'twin/MEMORY_POLICY.md',
+          }
+          expected={}
+          for key,rel in files.items():
+              raw=subprocess.check_output(['gh','api','-H','Accept: application/vnd.github.raw+json',f'repos/{repo}/contents/{rel}?ref={target}'])
+              expected[key]=hashlib.sha256(raw).hexdigest()
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'expected-policy-digests.json').write_text(json.dumps(expected),encoding='utf-8')
+          PY_POLICY
           python - <<'PY_EVIDENCE'
           import hashlib,json,os,pathlib,re,sys
           repo=os.environ['GITHUB_REPOSITORY'];side=os.environ['SIDE']
@@ -248,6 +284,7 @@ jobs:
           require(matched[0]['runner_id']!=matched[1]['runner_id'],'DUPLICATE_RUNNER_ID')
           docs={s:read(root/('candidate-'+s)/('attestation-'+s+'.json')) for s in 'AB'}
           digests=('twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256')
+          expected_digests=read(root/'expected-policy-digests.json')
           for s,obj in docs.items():
               require(isinstance(obj,dict) and obj.get('schema')=='rumbo-twin-attestation/v4','INVALID_SCHEMA')
               require(obj.get('repository')==repo and obj.get('commit')==sha and obj.get('branch')=='test/twin-strict-contract-review-20261029','WRONG_REPO_COMMIT_BRANCH')
@@ -258,6 +295,7 @@ jobs:
               require(isinstance(obj.get('platform'),str) and obj['platform'].startswith('Linux-'),'PLATFORM_INVALID')
               for key in digests:
                   require(isinstance(obj.get(key),str) and re.fullmatch('[0-9a-f]{64}',obj[key]),'DIGEST_MISSING_'+key)
+                  require(obj[key]==expected_digests[key],'PINNED_POLICY_DIGEST_MISMATCH_'+key)
           for key in ('schema','repository','commit','python','runtime_version','platform','tests','tests_command','working_tree_clean',*digests):
               require(docs['A'][key]==docs['B'][key],'CROSS_HOST_STRICT_MISMATCH_'+key)
           expected_fields={'schema','environment_role','environment_id','repository','branch','commit','python','runtime_version','platform','twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256','working_tree_clean','tests_command','tests'}
@@ -383,6 +421,16 @@ jobs:
           assert obj['branch']=='test/twin-strict-contract-review-20261029'
           assert (obj['environment_role'],obj['environment_id'])==(('primary','A') if side=='A' else ('twin','B'))
           assert obj['tests']=='PASS' and obj['working_tree_clean'] is True
+          expected_files={
+              'twin_spec_digest':'twin/environment-bridge.yaml',
+              'tool_policy_digest':'twin/integration-registry.yaml',
+              'twin_bridge_sha256':'twin/ENVIRONMENT_BRIDGE.md',
+              'ag_file_sha256':'AGENTS.md',
+              'integration_registry_sha256':'twin/integration-registry.yaml',
+              'memory_policy_sha256':'twin/MEMORY_POLICY.md',
+          }
+          for key,rel in expected_files.items():
+              assert obj[key]==hashlib.sha256(pathlib.Path(rel).read_bytes()).hexdigest(),'PINNED_POLICY_DIGEST_MISMATCH_'+key
           print('PR63_INDEPENDENT_SIGNATURE_'+side+'=PASS')
           print('PR63_SUBJECT_SHA256_'+side+'='+digest)
           PY_CHECK
