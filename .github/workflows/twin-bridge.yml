@@ -47,8 +47,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/rumbo-twin-A" HEAD
-          git worktree add --detach "$RUNNER_TEMP/rumbo-twin-B" HEAD
+          git clone --no-hardlinks . "$RUNNER_TEMP/rumbo-twin-A"
+          git -C "$RUNNER_TEMP/rumbo-twin-A" checkout -B "twin-verify" HEAD
+          git clone --no-hardlinks . "$RUNNER_TEMP/rumbo-twin-B"
+          git -C "$RUNNER_TEMP/rumbo-twin-B" checkout -B "twin-verify" HEAD
 
       - name: Independently validate and attest Twin A and Twin B
         shell: bash

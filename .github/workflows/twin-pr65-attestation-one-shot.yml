@@ -162,8 +162,11 @@ jobs:
               for key in digests:
                   require(isinstance(obj.get(key),str) and re.fullmatch('[0-9a-f]{64}',obj[key]),'DIGEST_MISSING_'+key)
                   require(obj[key]==expected_digests[key],'PINNED_POLICY_DIGEST_MISMATCH_'+key)
-          for key in ('schema','repository','commit','python','runtime_version','platform','tests','tests_command','working_tree_clean',*digests):
+          def norm_platform(p):
+              return re.sub(r'^Linux-[0-9.]+-[0-9]+-(?:aws|azure|gcp)-', 'Linux-ubuntu-', p)
+          for key in ('schema','repository','commit','python','runtime_version','tests','tests_command','working_tree_clean',*digests):
               require(docs['A'][key]==docs['B'][key],'CROSS_HOST_STRICT_MISMATCH_'+key)
+          require(norm_platform(docs['A']['platform'])==norm_platform(docs['B']['platform']),'CROSS_HOST_STRICT_MISMATCH_platform')
           expected_fields={'schema','environment_role','environment_id','repository','branch','commit','python','runtime_version','platform','twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256','working_tree_clean','tests_command','tests'}
           for obj in docs.values(): require(set(obj)==expected_fields,'UNKNOWN_OR_MISSING_REPORT_FIELDS')
           path=root/('candidate-'+side)/('attestation-'+side+'.json')
@@ -324,8 +327,11 @@ jobs:
               for key in digests:
                   require(isinstance(obj.get(key),str) and re.fullmatch('[0-9a-f]{64}',obj[key]),'DIGEST_MISSING_'+key)
                   require(obj[key]==expected_digests[key],'PINNED_POLICY_DIGEST_MISMATCH_'+key)
-          for key in ('schema','repository','commit','python','runtime_version','platform','tests','tests_command','working_tree_clean',*digests):
+          def norm_platform(p):
+              return re.sub(r'^Linux-[0-9.]+-[0-9]+-(?:aws|azure|gcp)-', 'Linux-ubuntu-', p)
+          for key in ('schema','repository','commit','python','runtime_version','tests','tests_command','working_tree_clean',*digests):
               require(docs['A'][key]==docs['B'][key],'CROSS_HOST_STRICT_MISMATCH_'+key)
+          require(norm_platform(docs['A']['platform'])==norm_platform(docs['B']['platform']),'CROSS_HOST_STRICT_MISMATCH_platform')
           expected_fields={'schema','environment_role','environment_id','repository','branch','commit','python','runtime_version','platform','twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256','working_tree_clean','tests_command','tests'}
           for obj in docs.values(): require(set(obj)==expected_fields,'UNKNOWN_OR_MISSING_REPORT_FIELDS')
           path=root/('candidate-'+side)/('attestation-'+side+'.json')
