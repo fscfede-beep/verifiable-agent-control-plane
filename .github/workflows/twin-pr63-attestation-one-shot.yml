@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '4d223adeb440fb97704a3643b473cb1092d7f13a'
+          test "$(git rev-parse HEAD)" = '2342bb0921634cfceaa6e195b553fc3b3715fb26'
           test "$(git branch --show-current)" = 'test/twin-strict-contract-review-20261029'
           python -m pip install --disable-pip-version-check .
           python -m unittest discover -s tests -v
@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '4d223adeb440fb97704a3643b473cb1092d7f13a'
+          test "$(git rev-parse HEAD)" = '2342bb0921634cfceaa6e195b553fc3b3715fb26'
           test "$(git branch --show-current)" = 'test/twin-strict-contract-review-20261029'
           python -m pip install --disable-pip-version-check .
           python -m unittest discover -s tests -v
@@ -98,7 +98,7 @@ jobs:
           SIDE: A
         run: |
           set -euo pipefail
-          target='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          target='2342bb0921634cfceaa6e195b553fc3b3715fb26'
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
           python - "$target" <<'PY_POLICY'
@@ -134,7 +134,7 @@ jobs:
           def read(path):return json.loads(path.read_bytes(),object_pairs_hook=unique,parse_constant=deny_constant)
           require(repo=='fscfede-beep/verifiable-agent-control-plane' and os.environ.get('GITHUB_REPOSITORY_ID')=='1356103408','REPOSITORY_MISMATCH')
           require(os.environ['GITHUB_REF']=='refs/heads/test/twin-pr63-evidence-review-20261029','REF_MISMATCH')
-          sha='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          sha='2342bb0921634cfceaa6e195b553fc3b3715fb26'
           require(bool(re.fullmatch('[0-9a-f]{40}',os.environ['GITHUB_SHA'])),'AUDITOR_COMMIT_INVALID')
           jobs=read(root/'jobs.json')
           require(isinstance(jobs,dict) and isinstance(jobs.get('jobs'),list),'JOBS_INVALID')
@@ -236,7 +236,7 @@ jobs:
           SIDE: B
         run: |
           set -euo pipefail
-          target='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          target='2342bb0921634cfceaa6e195b553fc3b3715fb26'
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
           python - "$target" <<'PY_POLICY'
@@ -272,7 +272,7 @@ jobs:
           def read(path):return json.loads(path.read_bytes(),object_pairs_hook=unique,parse_constant=deny_constant)
           require(repo=='fscfede-beep/verifiable-agent-control-plane' and os.environ.get('GITHUB_REPOSITORY_ID')=='1356103408','REPOSITORY_MISMATCH')
           require(os.environ['GITHUB_REF']=='refs/heads/test/twin-pr63-evidence-review-20261029','REF_MISMATCH')
-          sha='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          sha='2342bb0921634cfceaa6e195b553fc3b3715fb26'
           require(bool(re.fullmatch('[0-9a-f]{40}',os.environ['GITHUB_SHA'])),'AUDITOR_COMMIT_INVALID')
           jobs=read(root/'jobs.json')
           require(isinstance(jobs,dict) and isinstance(jobs.get('jobs'),list),'JOBS_INVALID')
@@ -360,7 +360,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: 4d223adeb440fb97704a3643b473cb1092d7f13a
+          ref: 2342bb0921634cfceaa6e195b553fc3b3715fb26
       - name: Independently verify TUF trust and both signed PR63 documents
         shell: bash
         env:
@@ -368,7 +368,7 @@ jobs:
         run: |
           set -euo pipefail
           repo='fscfede-beep/verifiable-agent-control-plane'
-          target='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          target='2342bb0921634cfceaa6e195b553fc3b3715fb26'
           target_branch='test/twin-strict-contract-review-20261029'
           test "$(git rev-parse HEAD)" = "$target"
           test "$(gh api "repos/$repo/git/ref/heads/$target_branch" --jq '.object.sha')" = "$target"
@@ -417,7 +417,7 @@ jobs:
           stmt=results[0]['verificationResult']['statement']
           assert stmt['predicateType']=='https://slsa.dev/provenance/v1'
           assert len(stmt['subject'])==1 and stmt['subject'][0]['digest']['sha256']==digest
-          assert obj['commit']=='4d223adeb440fb97704a3643b473cb1092d7f13a'
+          assert obj['commit']=='2342bb0921634cfceaa6e195b553fc3b3715fb26'
           assert obj['branch']=='test/twin-strict-contract-review-20261029'
           assert (obj['environment_role'],obj['environment_id'])==(('primary','A') if side=='A' else ('twin','B'))
           assert obj['tests']=='PASS' and obj['working_tree_clean'] is True
