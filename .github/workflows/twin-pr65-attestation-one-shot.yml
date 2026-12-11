@@ -99,8 +99,26 @@ jobs:
           SIDE: A
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-collector-postsuite-20261029" --jq '.object.sha')" = 'e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
+          target='e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-collector-postsuite-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python - "$target" <<'PY_POLICY'
+          import hashlib,json,os,pathlib,subprocess,sys
+          repo=os.environ['GITHUB_REPOSITORY'];target=sys.argv[1]
+          files={
+              'twin_spec_digest':'twin/environment-bridge.yaml',
+              'tool_policy_digest':'twin/integration-registry.yaml',
+              'twin_bridge_sha256':'twin/ENVIRONMENT_BRIDGE.md',
+              'ag_file_sha256':'AGENTS.md',
+              'integration_registry_sha256':'twin/integration-registry.yaml',
+              'memory_policy_sha256':'twin/MEMORY_POLICY.md',
+          }
+          expected={}
+          for key,rel in files.items():
+              raw=subprocess.check_output(['gh','api','-H','Accept: application/vnd.github.raw+json',f'repos/{repo}/contents/{rel}?ref={target}'])
+              expected[key]=hashlib.sha256(raw).hexdigest()
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'expected-policy-digests.json').write_text(json.dumps(expected),encoding='utf-8')
+          PY_POLICY
           python - <<'PY_EVIDENCE'
           import hashlib,json,os,pathlib,re,sys
           repo=os.environ['GITHUB_REPOSITORY'];side=os.environ['SIDE']
@@ -114,7 +132,10 @@ jobs:
                   result[k]=v
               return result
           def deny_constant(v):raise ValueError('INVALID_JSON_CONSTANT')
-          def read(path):return json.loads(path.read_bytes(),object_pairs_hook=unique,parse_constant=deny_constant)
+          def read(path,max_bytes=None):
+              raw=path.read_bytes()
+              if max_bytes is not None: require(len(raw)<=max_bytes,'REPORT_TOO_LARGE')
+              return json.loads(raw,object_pairs_hook=unique,parse_constant=deny_constant)
           require(repo=='fscfede-beep/verifiable-agent-control-plane' and os.environ.get('GITHUB_REPOSITORY_ID')=='1356103408','REPOSITORY_MISMATCH')
           require(os.environ['GITHUB_REF']=='refs/heads/test/twin-pr65-signed-review-20261029','REF_MISMATCH')
           sha='e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
@@ -127,7 +148,8 @@ jobs:
               require(j.get('status')=='completed' and j.get('conclusion')=='success','TEST_JOB_FAILURE')
               require(type(j.get('runner_id')) is int and j['runner_id']>0,'RUNNER_MISSING')
           require(matched[0]['runner_id']!=matched[1]['runner_id'],'DUPLICATE_RUNNER_ID')
-          docs={s:read(root/('candidate-'+s)/('attestation-'+s+'.json')) for s in 'AB'}
+          docs={s:read(root/('candidate-'+s)/('attestation-'+s+'.json'),max_bytes=65536) for s in 'AB'}
+          expected_digests=read(root/'expected-policy-digests.json')
           digests=('twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256')
           for s,obj in docs.items():
               require(isinstance(obj,dict) and obj.get('schema')=='rumbo-twin-attestation/v4','INVALID_SCHEMA')
@@ -139,6 +161,7 @@ jobs:
               require(isinstance(obj.get('platform'),str) and obj['platform'].startswith('Linux-'),'PLATFORM_INVALID')
               for key in digests:
                   require(isinstance(obj.get(key),str) and re.fullmatch('[0-9a-f]{64}',obj[key]),'DIGEST_MISSING_'+key)
+                  require(obj[key]==expected_digests[key],'PINNED_POLICY_DIGEST_MISMATCH_'+key)
           for key in ('schema','repository','commit','python','runtime_version','platform','tests','tests_command','working_tree_clean',*digests):
               require(docs['A'][key]==docs['B'][key],'CROSS_HOST_STRICT_MISMATCH_'+key)
           expected_fields={'schema','environment_role','environment_id','repository','branch','commit','python','runtime_version','platform','twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256','working_tree_clean','tests_command','tests'}
@@ -147,6 +170,13 @@ jobs:
           print('PR65_SIGNER_PREFLIGHT_'+side+'=PASS')
           print('CANDIDATE_SHA256_'+side+'='+hashlib.sha256(path.read_bytes()).hexdigest())
           PY_EVIDENCE
+      - name: Recheck candidate branch pin immediately before signing A
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-collector-postsuite-20261029" --jq '.object.sha')" = 'e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
       - name: Sign only previously checked A subject
         id: signed
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
@@ -168,14 +198,27 @@ jobs:
             --deny-self-hosted-runners \
             --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
             --format json > "$RUNNER_TEMP/verified-A.json"
+          gh attestation verify "$RUNNER_TEMP/candidate-A/attestation-A.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/twin-pr65-attestation-one-shot.yml" \
+            --source-digest "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF" \
+            --deny-self-hosted-runners \
+            --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            --format json > "$RUNNER_TEMP/verified-repo-A.json"
+          digest="$(sha256sum "$RUNNER_TEMP/candidate-A/attestation-A.json" | awk '{print $1}')"
+          gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$digest" > "$RUNNER_TEMP/published-A.json"
           python - <<'PY_VERIFIED'
-          import hashlib,json,os,pathlib
+          import base64,hashlib,json,os,pathlib
           root=pathlib.Path(os.environ['RUNNER_TEMP'])
           digest=hashlib.sha256((root/'candidate-A/attestation-A.json').read_bytes()).hexdigest()
-          results=json.loads((root/'verified-A.json').read_text())
-          assert isinstance(results,list) and len(results)==1,'NO_SINGLE_RESULT'
-          v=results[0]['verificationResult']['statement']
-          assert len(v['subject'])==1 and v['subject'][0]['digest']['sha256']==digest,'WRONG_SUBJECT'
+          for fname in ('verified-A.json','verified-repo-A.json'):
+              results=json.loads((root/fname).read_text())
+              assert isinstance(results,list) and len(results)>=1,'NO_RESULT_'+fname
+              assert any(len(r['verificationResult']['statement']['subject'])==1 and r['verificationResult']['statement']['subject'][0]['digest']['sha256']==digest for r in results),'WRONG_SUBJECT_'+fname
+          published=json.loads((root/'published-A.json').read_text())
+          attestations=published.get('attestations') or []
+          assert any(any(s.get('digest',{}).get('sha256')==digest for s in (json.loads(base64.b64decode(item['bundle']['dsseEnvelope']['payload']).decode('utf-8')).get('subject') or [])) for item in attestations),'PUBLISHED_ATTESTATION_READBACK_MISSING'
           print('PR65_SIGSTORE_A_VERIFIED=PASS')
           print('SUBJECT_SHA256_A='+digest)
           PY_VERIFIED
@@ -218,8 +261,26 @@ jobs:
           SIDE: B
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-collector-postsuite-20261029" --jq '.object.sha')" = 'e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
+          target='e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-collector-postsuite-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python - "$target" <<'PY_POLICY'
+          import hashlib,json,os,pathlib,subprocess,sys
+          repo=os.environ['GITHUB_REPOSITORY'];target=sys.argv[1]
+          files={
+              'twin_spec_digest':'twin/environment-bridge.yaml',
+              'tool_policy_digest':'twin/integration-registry.yaml',
+              'twin_bridge_sha256':'twin/ENVIRONMENT_BRIDGE.md',
+              'ag_file_sha256':'AGENTS.md',
+              'integration_registry_sha256':'twin/integration-registry.yaml',
+              'memory_policy_sha256':'twin/MEMORY_POLICY.md',
+          }
+          expected={}
+          for key,rel in files.items():
+              raw=subprocess.check_output(['gh','api','-H','Accept: application/vnd.github.raw+json',f'repos/{repo}/contents/{rel}?ref={target}'])
+              expected[key]=hashlib.sha256(raw).hexdigest()
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'expected-policy-digests.json').write_text(json.dumps(expected),encoding='utf-8')
+          PY_POLICY
           python - <<'PY_EVIDENCE'
           import hashlib,json,os,pathlib,re,sys
           repo=os.environ['GITHUB_REPOSITORY'];side=os.environ['SIDE']
@@ -233,7 +294,10 @@ jobs:
                   result[k]=v
               return result
           def deny_constant(v):raise ValueError('INVALID_JSON_CONSTANT')
-          def read(path):return json.loads(path.read_bytes(),object_pairs_hook=unique,parse_constant=deny_constant)
+          def read(path,max_bytes=None):
+              raw=path.read_bytes()
+              if max_bytes is not None: require(len(raw)<=max_bytes,'REPORT_TOO_LARGE')
+              return json.loads(raw,object_pairs_hook=unique,parse_constant=deny_constant)
           require(repo=='fscfede-beep/verifiable-agent-control-plane' and os.environ.get('GITHUB_REPOSITORY_ID')=='1356103408','REPOSITORY_MISMATCH')
           require(os.environ['GITHUB_REF']=='refs/heads/test/twin-pr65-signed-review-20261029','REF_MISMATCH')
           sha='e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
@@ -246,7 +310,8 @@ jobs:
               require(j.get('status')=='completed' and j.get('conclusion')=='success','TEST_JOB_FAILURE')
               require(type(j.get('runner_id')) is int and j['runner_id']>0,'RUNNER_MISSING')
           require(matched[0]['runner_id']!=matched[1]['runner_id'],'DUPLICATE_RUNNER_ID')
-          docs={s:read(root/('candidate-'+s)/('attestation-'+s+'.json')) for s in 'AB'}
+          docs={s:read(root/('candidate-'+s)/('attestation-'+s+'.json'),max_bytes=65536) for s in 'AB'}
+          expected_digests=read(root/'expected-policy-digests.json')
           digests=('twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256')
           for s,obj in docs.items():
               require(isinstance(obj,dict) and obj.get('schema')=='rumbo-twin-attestation/v4','INVALID_SCHEMA')
@@ -258,6 +323,7 @@ jobs:
               require(isinstance(obj.get('platform'),str) and obj['platform'].startswith('Linux-'),'PLATFORM_INVALID')
               for key in digests:
                   require(isinstance(obj.get(key),str) and re.fullmatch('[0-9a-f]{64}',obj[key]),'DIGEST_MISSING_'+key)
+                  require(obj[key]==expected_digests[key],'PINNED_POLICY_DIGEST_MISMATCH_'+key)
           for key in ('schema','repository','commit','python','runtime_version','platform','tests','tests_command','working_tree_clean',*digests):
               require(docs['A'][key]==docs['B'][key],'CROSS_HOST_STRICT_MISMATCH_'+key)
           expected_fields={'schema','environment_role','environment_id','repository','branch','commit','python','runtime_version','platform','twin_spec_digest','tool_policy_digest','twin_bridge_sha256','ag_file_sha256','integration_registry_sha256','memory_policy_sha256','working_tree_clean','tests_command','tests'}
@@ -266,6 +332,13 @@ jobs:
           print('PR65_SIGNER_PREFLIGHT_'+side+'=PASS')
           print('CANDIDATE_SHA256_'+side+'='+hashlib.sha256(path.read_bytes()).hexdigest())
           PY_EVIDENCE
+      - name: Recheck candidate branch pin immediately before signing B
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-collector-postsuite-20261029" --jq '.object.sha')" = 'e89542a4c98e798204ec4a8dd5cc4bab3d325c40'
       - name: Sign only previously checked B subject
         id: signed
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
@@ -287,14 +360,27 @@ jobs:
             --deny-self-hosted-runners \
             --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
             --format json > "$RUNNER_TEMP/verified-B.json"
+          gh attestation verify "$RUNNER_TEMP/candidate-B/attestation-B.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/twin-pr65-attestation-one-shot.yml" \
+            --source-digest "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF" \
+            --deny-self-hosted-runners \
+            --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            --format json > "$RUNNER_TEMP/verified-repo-B.json"
+          digest="$(sha256sum "$RUNNER_TEMP/candidate-B/attestation-B.json" | awk '{print $1}')"
+          gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$digest" > "$RUNNER_TEMP/published-B.json"
           python - <<'PY_VERIFIED'
-          import hashlib,json,os,pathlib
+          import base64,hashlib,json,os,pathlib
           root=pathlib.Path(os.environ['RUNNER_TEMP'])
           digest=hashlib.sha256((root/'candidate-B/attestation-B.json').read_bytes()).hexdigest()
-          results=json.loads((root/'verified-B.json').read_text())
-          assert isinstance(results,list) and len(results)==1,'NO_SINGLE_RESULT'
-          v=results[0]['verificationResult']['statement']
-          assert len(v['subject'])==1 and v['subject'][0]['digest']['sha256']==digest,'WRONG_SUBJECT'
+          for fname in ('verified-B.json','verified-repo-B.json'):
+              results=json.loads((root/fname).read_text())
+              assert isinstance(results,list) and len(results)>=1,'NO_RESULT_'+fname
+              assert any(len(r['verificationResult']['statement']['subject'])==1 and r['verificationResult']['statement']['subject'][0]['digest']['sha256']==digest for r in results),'WRONG_SUBJECT_'+fname
+          published=json.loads((root/'published-B.json').read_text())
+          attestations=published.get('attestations') or []
+          assert any(any(s.get('digest',{}).get('sha256')==digest for s in (json.loads(base64.b64decode(item['bundle']['dsseEnvelope']['payload']).decode('utf-8')).get('subject') or [])) for item in attestations),'PUBLISHED_ATTESTATION_READBACK_MISSING'
           print('PR65_SIGSTORE_B_VERIFIED=PASS')
           print('SUBJECT_SHA256_B='+digest)
           PY_VERIFIED
@@ -383,6 +469,16 @@ jobs:
           assert obj['branch']=='test/twin-collector-postsuite-20261029'
           assert (obj['environment_role'],obj['environment_id'])==(('primary','A') if side=='A' else ('twin','B'))
           assert obj['tests']=='PASS' and obj['working_tree_clean'] is True
+          expected_files={
+              'twin_spec_digest':'twin/environment-bridge.yaml',
+              'tool_policy_digest':'twin/integration-registry.yaml',
+              'twin_bridge_sha256':'twin/ENVIRONMENT_BRIDGE.md',
+              'ag_file_sha256':'AGENTS.md',
+              'integration_registry_sha256':'twin/integration-registry.yaml',
+              'memory_policy_sha256':'twin/MEMORY_POLICY.md',
+          }
+          for key,rel in expected_files.items():
+              assert obj[key]==hashlib.sha256(pathlib.Path(rel).read_bytes()).hexdigest(),'PINNED_POLICY_DIGEST_MISMATCH_'+key
           print('PR65_INDEPENDENT_SIGNATURE_'+side+'=PASS')
           print('PR65_SUBJECT_SHA256_'+side+'='+digest)
           PY_CHECK
