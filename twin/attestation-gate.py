@@ -46,6 +46,24 @@ def _unique_pairs(pairs: list[tuple[str, object]]) -> dict:
 def _invalid_constant(value: str) -> None:
     raise ValueError("nonstandard_json_constant")
 
+def _is_valid_branch(name: object) -> bool:
+    if type(name) is not str or not name:
+        return False
+    if name == "DETACHED":
+        return True
+    if name.startswith("/") or name.endswith("/") or name.endswith(".") or "//" in name:
+        return False
+    if ".." in name or "@{" in name or name == "@":
+        return False
+    if re.search(r"[\x00-\x20\x7f~^:?*\[\\]", name):
+        return False
+    parts = name.split("/")
+    for part in parts:
+        if not part or part.startswith(".") or part.endswith(".lock"):
+            return False
+    return True
+
+
 def validate_report(report: dict) -> list[str]:
     problems = []
     for name in ("python", "runtime_version"):
@@ -53,7 +71,7 @@ def validate_report(report: dict) -> list[str]:
             problems.append("unexpected_" + name)
     if report["tests_command"] != TEST_COMMAND:
         problems.append("unexpected_tests_command")
-    if type(report["branch"]) is not str or not report["branch"] or not re.fullmatch(r"[A-Za-z0-9_./-]+", report["branch"]) or ".." in report["branch"]:
+    if not _is_valid_branch(report["branch"]):
         problems.append("invalid_branch")
     if type(report["commit"]) is not str or re.fullmatch(r"[a-f0-9]{40}", report["commit"]) is None:
         problems.append("invalid_commit")

@@ -67,7 +67,7 @@ def main() -> int:
         "environment_role": args.role,
         "environment_id": args.id,
         "repository": EXPECTED_REPOSITORY,
-        "branch": branch,
+        "branch": branch if branch else "DETACHED",
         "commit": commit,
         "python": platform.python_version(),
         "runtime_version": platform.python_version(),
