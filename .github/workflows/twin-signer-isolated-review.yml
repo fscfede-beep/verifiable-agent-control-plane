@@ -75,7 +75,6 @@ jobs:
       actions: read
       id-token: write
       attestations: write
-      artifact-metadata: write
     steps:
       # No checkout, pip or repository-sourced scripts in this privileged job.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -93,6 +92,7 @@ jobs:
           SIDE: A
         run: |
           set -euo pipefail
+          gh version | head -1 | python -c 'import re,sys;s=sys.stdin.read().strip();m=re.fullmatch(r"gh version ([0-9]+)[.]([0-9]+)[.]([0-9]+)(?: [(].*[)])?",s);assert m and int(m[1])==2 and int(m[2])>=102,"UNPATCHED_GH"'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
           python - <<'PY_EVIDENCE'
           import hashlib,json,os,pathlib,re,sys
@@ -148,7 +148,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh version | head -1 | python -c 'import re,sys;s=sys.stdin.read().strip();m=re.fullmatch(r"gh version ([0-9]+)[.]([0-9]+)[.]([0-9]+)(?: [(].*[)])?",s);assert m and int(m[1])==2 and int(m[2])>=102,"UNPATCHED_GH"'
           gh attestation verify "$RUNNER_TEMP/candidate-A/attestation-A.json" \
             --bundle "${{ steps.signed.outputs.bundle-path }}" \
             --repo "$GITHUB_REPOSITORY" \
@@ -158,14 +157,33 @@ jobs:
             --deny-self-hosted-runners \
             --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
             --format json > "$RUNNER_TEMP/verified-A.json"
+          gh attestation verify "$RUNNER_TEMP/candidate-A/attestation-A.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/twin-signer-isolated-review.yml" \
+            --source-digest "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF" \
+            --deny-self-hosted-runners \
+            --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            --format json > "$RUNNER_TEMP/verified-repo-A.json"
+          digest="$(sha256sum "$RUNNER_TEMP/candidate-A/attestation-A.json" | awk '{print $1}')"
+          gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$digest" > "$RUNNER_TEMP/published-A.json"
           python - <<'PY_VERIFIED'
-          import hashlib,json,os,pathlib
+          import base64,hashlib,json,os,pathlib
           root=pathlib.Path(os.environ['RUNNER_TEMP'])
           digest=hashlib.sha256((root/'candidate-A/attestation-A.json').read_bytes()).hexdigest()
-          results=json.loads((root/'verified-A.json').read_text())
-          assert isinstance(results,list) and len(results)==1,'NO_SINGLE_RESULT'
-          v=results[0]['verificationResult']['statement']
-          assert len(v['subject'])==1 and v['subject'][0]['digest']['sha256']==digest,'WRONG_SUBJECT'
+          for fname in ('verified-A.json','verified-repo-A.json'):
+              results=json.loads((root/fname).read_text())
+              assert isinstance(results,list) and len(results)>=1,'NO_RESULT_'+fname
+              assert any(len(r['verificationResult']['statement']['subject'])==1 and r['verificationResult']['statement']['subject'][0]['digest']['sha256']==digest for r in results),'WRONG_SUBJECT_'+fname
+          published=json.loads((root/'published-A.json').read_text())
+          attestations=published.get('attestations') or []
+          matched=False
+          for item in attestations:
+              payload=json.loads(base64.b64decode(item['bundle']['dsseEnvelope']['payload']).decode('utf-8'))
+              subs=payload.get('subject') or []
+              if any(s.get('digest',{}).get('sha256')==digest for s in subs):
+                  matched=True
+          assert matched,'PUBLISHED_ATTESTATION_READBACK_MISSING'
           print('ISOLATED_SIGSTORE_A_VERIFIED=PASS')
           print('SUBJECT_SHA256_A='+digest)
           PY_VERIFIED
@@ -190,7 +208,6 @@ jobs:
       actions: read
       id-token: write
       attestations: write
-      artifact-metadata: write
     steps:
       # No checkout, pip or repository-sourced scripts in this privileged job.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -208,6 +225,7 @@ jobs:
           SIDE: B
         run: |
           set -euo pipefail
+          gh version | head -1 | python -c 'import re,sys;s=sys.stdin.read().strip();m=re.fullmatch(r"gh version ([0-9]+)[.]([0-9]+)[.]([0-9]+)(?: [(].*[)])?",s);assert m and int(m[1])==2 and int(m[2])>=102,"UNPATCHED_GH"'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
           python - <<'PY_EVIDENCE'
           import hashlib,json,os,pathlib,re,sys
@@ -263,7 +281,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh version | head -1 | python -c 'import re,sys;s=sys.stdin.read().strip();m=re.fullmatch(r"gh version ([0-9]+)[.]([0-9]+)[.]([0-9]+)(?: [(].*[)])?",s);assert m and int(m[1])==2 and int(m[2])>=102,"UNPATCHED_GH"'
           gh attestation verify "$RUNNER_TEMP/candidate-B/attestation-B.json" \
             --bundle "${{ steps.signed.outputs.bundle-path }}" \
             --repo "$GITHUB_REPOSITORY" \
@@ -273,14 +290,33 @@ jobs:
             --deny-self-hosted-runners \
             --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
             --format json > "$RUNNER_TEMP/verified-B.json"
+          gh attestation verify "$RUNNER_TEMP/candidate-B/attestation-B.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/twin-signer-isolated-review.yml" \
+            --source-digest "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF" \
+            --deny-self-hosted-runners \
+            --cert-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            --format json > "$RUNNER_TEMP/verified-repo-B.json"
+          digest="$(sha256sum "$RUNNER_TEMP/candidate-B/attestation-B.json" | awk '{print $1}')"
+          gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$digest" > "$RUNNER_TEMP/published-B.json"
           python - <<'PY_VERIFIED'
-          import hashlib,json,os,pathlib
+          import base64,hashlib,json,os,pathlib
           root=pathlib.Path(os.environ['RUNNER_TEMP'])
           digest=hashlib.sha256((root/'candidate-B/attestation-B.json').read_bytes()).hexdigest()
-          results=json.loads((root/'verified-B.json').read_text())
-          assert isinstance(results,list) and len(results)==1,'NO_SINGLE_RESULT'
-          v=results[0]['verificationResult']['statement']
-          assert len(v['subject'])==1 and v['subject'][0]['digest']['sha256']==digest,'WRONG_SUBJECT'
+          for fname in ('verified-B.json','verified-repo-B.json'):
+              results=json.loads((root/fname).read_text())
+              assert isinstance(results,list) and len(results)>=1,'NO_RESULT_'+fname
+              assert any(len(r['verificationResult']['statement']['subject'])==1 and r['verificationResult']['statement']['subject'][0]['digest']['sha256']==digest for r in results),'WRONG_SUBJECT_'+fname
+          published=json.loads((root/'published-B.json').read_text())
+          attestations=published.get('attestations') or []
+          matched=False
+          for item in attestations:
+              payload=json.loads(base64.b64decode(item['bundle']['dsseEnvelope']['payload']).decode('utf-8'))
+              subs=payload.get('subject') or []
+              if any(s.get('digest',{}).get('sha256')==digest for s in subs):
+                  matched=True
+          assert matched,'PUBLISHED_ATTESTATION_READBACK_MISSING'
           print('ISOLATED_SIGSTORE_B_VERIFIED=PASS')
           print('SUBJECT_SHA256_B='+digest)
           PY_VERIFIED
