@@ -99,7 +99,6 @@ jobs:
         run: |
           set -euo pipefail
           target='2342bb0921634cfceaa6e195b553fc3b3715fb26'
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
           python - "$target" <<'PY_POLICY'
           import hashlib,json,os,pathlib,subprocess,sys
@@ -166,6 +165,7 @@ jobs:
           print('PR63_SIGNER_PREFLIGHT_'+side+'=PASS')
           print('CANDIDATE_SHA256_'+side+'='+hashlib.sha256(path.read_bytes()).hexdigest())
           PY_EVIDENCE
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
       - name: Sign only previously checked A subject
         id: signed
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
@@ -237,7 +237,6 @@ jobs:
         run: |
           set -euo pipefail
           target='2342bb0921634cfceaa6e195b553fc3b3715fb26'
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
           python - "$target" <<'PY_POLICY'
           import hashlib,json,os,pathlib,subprocess,sys
@@ -304,6 +303,7 @@ jobs:
           print('PR63_SIGNER_PREFLIGHT_'+side+'=PASS')
           print('CANDIDATE_SHA256_'+side+'='+hashlib.sha256(path.read_bytes()).hexdigest())
           PY_EVIDENCE
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/twin-strict-contract-review-20261029" --jq '.object.sha')" = "$target"
       - name: Sign only previously checked B subject
         id: signed
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
